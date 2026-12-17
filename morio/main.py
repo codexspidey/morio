@@ -1,3 +1,4 @@
+from morio.tools import propose, approve
 from uuid import UUID, uuid4
 from morio.memory import validate, roll
 import json
@@ -12,6 +13,7 @@ from morio.content import answer
 from morio.retrieval import retrieve
 
 app = FastAPI()
+app.post("/approvals/{id}")(approve)
 
 
 class Chat(BaseModel):
@@ -37,6 +39,11 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
         c = None
         try:
             c = await asyncpg.connect(setting("DATABASE_URL"))
+            if body.question.startswith("/"):
+                yield event("sources", [])
+                yield event(*await propose(c, user, body.question))
+                yield event("done", {"session_id": str(body.session_id)})
+                return
             key = (user.id, user.level, body.session_id)
             await c.execute(
                 "insert into sessions(owner,level,id) values($1,$2,$3) on conflict do nothing",

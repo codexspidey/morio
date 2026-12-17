@@ -28,3 +28,30 @@ async def test_permissions(monkeypatch):
         assert len(await retrieval.retrieve(c, "merger", 4)) == 2
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_approval(monkeypatch):
+    from morio.tools import propose, approve, User, litellm, HTTPException
+    from morio.config import setting
+    from types import SimpleNamespace as Obj
+    from uuid import UUID, uuid4
+
+    async def model(**kwargs):
+        return Obj(choices=[Obj(message=Obj(content="apply_leave"))])
+
+    monkeypatch.setattr(litellm, "acompletion", model)
+    u = User(str(uuid4()), 1)
+    c = await asyncpg.connect(setting("DATABASE_URL"))
+    try:
+        _, data = await propose(c, u, "/apply_leave tomorrow")
+        key = UUID(data["id"])
+        sql = "select count(*) from mock_actions where id=$1"
+        with pytest.raises(HTTPException):
+            await approve(key, User("other", 4))
+        assert await c.fetchval(sql, key) == 0
+        await approve(key, u)
+        await approve(key, u)
+        assert await c.fetchval(sql, key) == 1
+    finally:
+        await c.close()
