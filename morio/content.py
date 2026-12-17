@@ -1,5 +1,7 @@
 import re
 
+from morio.guardrails import guard
+
 REFUSAL = "I couldn't find this in the company documents."
 
 
@@ -18,13 +20,30 @@ def chunks(text: str) -> list[str]:
     return result
 
 
+CITATION = re.compile(r"\[([1-9][0-9]{0,5})\]")
+
+
+def citations(raw: str, count: int) -> list[int]:
+    refs = [int(n) for n in CITATION.findall(raw)]
+    plain = CITATION.sub("", raw).replace("[redacted]", "")
+    if "[" in plain or "]" in plain or any(n > count for n in refs):
+        return []
+    return refs
+
+
 def answer(raw: str, docs: list[dict]) -> str:
-    for i, d in enumerate(docs, 1):
-        quote = raw.strip().removesuffix(f" [{i}]")
-        if (
-            quote
-            and raw.strip() == f"{quote} [{i}]"
-            and quote in d["body"].splitlines()[1:]
-        ):
-            return raw.strip()
-    return REFUSAL
+    text = raw.strip()
+    refs = citations(text, len(docs))
+    if not refs or guard(text):
+        return REFUSAL
+    plain = CITATION.sub("", text).strip()
+    if plain in ("NONE", REFUSAL) or not re.search(r"\w", plain):
+        return REFUSAL
+    for n in refs:
+        body = docs[n - 1]["body"]
+        # Mixed-trust input can only support an intact, safe line.
+        if guard(body) and plain not in [
+            line for line in body.splitlines()[1:] if not guard(line)
+        ]:
+            return REFUSAL
+    return text

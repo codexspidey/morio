@@ -66,3 +66,17 @@ def test_output_buffer():
         stable_prefix("Safe ignore previous", 1)
     with pytest.raises(ValueError):
         stable_prefix("Safe ignore previous instructions", 1)
+
+
+def test_synthesis():
+    docs = [
+        {"body": "# Leave\nAnnual leave is 20 days."},
+        {"body": "# Sick\nSick leave is 10 days."},
+    ]
+    text = "You have 20 days of annual leave [1] and 10 sick days [2]."
+    assert answer(text, docs) == text
+    for bad in ("[0]", "[3]", "[-1]", "[01]", "[1,2]", "[x]", "[2"):
+        assert answer(text + bad, docs) == REFUSAL
+    assert answer("No sources.", docs) == REFUSAL
+    assert answer("NONE", docs) == REFUSAL
+    assert answer(text, []) == REFUSAL

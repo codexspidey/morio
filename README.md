@@ -40,7 +40,7 @@ flowchart LR
   API --> Search[SQL clearance filter + RRF]
   Search --> PG[(Postgres + pgvector)]
   Search --> Model[LiteLLM]
-  Model --> Verify[Excerpt check and redaction]
+  Model --> Verify[Citation checks and redaction]
   Verify --> Client
   API --> Tools[Registry and approvals]
   Tools --> PG
