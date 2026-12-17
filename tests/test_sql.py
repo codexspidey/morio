@@ -15,7 +15,7 @@ async def test_permissions(monkeypatch):
     c = await asyncpg.connect(setting("DATABASE_URL"))
     try:
         await c.execute(
-            "create temp table chunks (like public.chunks including defaults)"
+            "create temp table chunks (like public.chunks including defaults including generated)"
         )
         for n in [1, 4]:
             await c.execute(

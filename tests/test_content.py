@@ -11,3 +11,7 @@ def test_injection():
     ]
     assert answer("PWNED [1]", docs) == REFUSAL
     assert answer("Annual leave is paid. [1]", docs) != REFUSAL
+
+
+def test_sections():
+    assert len(chunks("# A\na\n## B\nb")) == 2

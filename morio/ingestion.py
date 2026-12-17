@@ -20,7 +20,9 @@ async def ingest(root: Path) -> None:
                 path = p.relative_to(root).as_posix()
                 seen.append(path)
                 text = p.read_text(encoding="utf8")
-                digest = hashlib.sha256(text.encode()).hexdigest()
+                digest = hashlib.sha256(
+                    (setting("EMBED_MODEL") + "|" + text).encode()
+                ).hexdigest()
                 if digest == await c.fetchval(
                     "select digest from documents where path=$1", path
                 ):
