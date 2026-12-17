@@ -196,7 +196,9 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
 
-            async def request(sub, role, sid, key=secret, expiry=None):
+            async def request(
+                sub, role, sid, key=secret, expiry=None, question="Leave?"
+            ):
                 claims = {
                     "sub": sub,
                     "role": role,
@@ -210,7 +212,7 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
                 return await client.post(
                     "/chat",
                     headers=headers,
-                    json={"question": "Leave?", "session_id": str(sid)},
+                    json={"question": question, "session_id": str(sid)},
                 )
 
             for key, exp in [(None, None), (secret + "x", None), (secret, 1)]:
@@ -232,6 +234,21 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
                 assert len(calls) == count
             assert calls[2]["history"] == [] and not calls[2]["summary"]
             assert calls[3]["history"][-1]["content"] == "Leave is paid. [1]"
+
+            shared = uuid4()
+            for role, question in [
+                ("exec", "Leave for the executive team?"),
+                ("employee", "Is leave paid?"),
+                ("exec", "What was my previous leave question?"),
+            ]:
+                response = await request(owner, role, shared, question=question)
+                assert (
+                    response.status_code == 200 and "event: error" not in response.text
+                )
+            assert len(calls) == 7
+            assert calls[5]["history"] == [] and calls[5]["summary"] == ""
+            assert calls[6]["history"][0]["content"] == "Leave for the executive team?"
+            assert len(calls[6]["history"]) == 2
     finally:
         await c.execute(f"drop schema {schema} cascade")
         await c.close()
