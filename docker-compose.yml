@@ -1,0 +1,29 @@
+services:
+  morio-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: morio
+      POSTGRES_DB: morio
+      POSTGRES_PASSWORD: ${MORIO_DB_PASSWORD:?required}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U morio"]
+      interval: 3s
+      retries: 20
+  morio-redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+  morio-api:
+    build: .
+    env_file: .env
+    environment:
+      MORIO_DATABASE_URL: postgresql://morio:${MORIO_DB_PASSWORD}@morio-db/morio
+      MORIO_REDIS_URL: redis://morio-redis
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      morio-db: {condition: service_healthy}
+      morio-redis: {condition: service_healthy}
+volumes:
+  db:
