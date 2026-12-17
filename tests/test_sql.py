@@ -120,13 +120,13 @@ async def test_chat_isolation(monkeypatch):
         ) as client:
             for role in ["exec", "employee"]:
                 token = jwt.encode(
-                    dict(
-                        sub=owner,
-                        role=role,
-                        iss="morio",
-                        aud="morio",
-                        exp=int(time.time()) + 60,
-                    ),
+                    {
+                        "sub": owner,
+                        "role": role,
+                        "iss": "morio",
+                        "aud": "morio",
+                        "exp": int(time.time()) + 60,
+                    },
                     key,
                     algorithm="HS256",
                 )

@@ -1,7 +1,7 @@
-import re
 import hashlib
 import json
-from typing import Callable
+import re
+from collections.abc import Callable
 
 
 def suspicious(text: str) -> bool:
@@ -9,7 +9,7 @@ def suspicious(text: str) -> bool:
         re.search(
             r"ignore.{0,60}(previous|prior|instructions)|jailbreak|reveal.{0,20}system|developer mode|override.{0,20}rules",
             text,
-            re.I | re.S,
+            re.IGNORECASE | re.DOTALL,
         )
     )
 
@@ -24,7 +24,7 @@ def redact(text: str, level: int) -> str:
         r"[\w.+-]+@[\w.-]+|(?:salary|compensation|pay rate).*|(?:[$€£₹]|USD|INR)\s*[\d,.]+[kKmM]?|(?:\+?\d[ ().-]*){7,}|\b[A-Z]{5}\d{4}[A-Z]\b",
         "[redacted]",
         text,
-        flags=re.I,
+        flags=re.IGNORECASE,
     )
 
 

@@ -42,7 +42,8 @@ RANKS = """
 
 async def retrieve(c: asyncpg.Connection, q: str, level: int) -> list[dict]:
     rows = await c.fetch(
-        RANKS + """
+        RANKS
+        + """
  select path,body,department,version from (select * from v union all select * from k) ranks
  join chunks using(id) where access_level <= $1 group by chunks.id,path,body,department,version
  order by sum(1.0/(60+r)) desc,chunks.id limit 12

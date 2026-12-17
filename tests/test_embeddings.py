@@ -37,5 +37,7 @@ async def test_embedding(monkeypatch, key):
 async def test_wrong_dimensions(monkeypatch):
     provider = AsyncMock(return_value=SimpleNamespace(data=[{"embedding": [1] * 3072}]))
     monkeypatch.setattr(retrieval.litellm, "aembedding", provider)
-    with pytest.raises(ValueError, match="Expected 1536 embedding dimensions, got 3072"):
+    with pytest.raises(
+        ValueError, match="Expected 1536 embedding dimensions, got 3072"
+    ):
         await retrieval.embed("query")

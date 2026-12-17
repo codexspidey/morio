@@ -1,19 +1,22 @@
-import time
 import secrets
+import time
+
 import pytest
 
 jwt = pytest.importorskip("jwt")
 
 
 def test_auth(monkeypatch):
-    from morio.auth import verify, HTTPException
+    from morio.auth import HTTPException, verify
 
     key = secrets.token_hex(32)
     monkeypatch.setenv("MORIO_JWT_SECRET", key)
 
-    def token(role="employee", exp=int(time.time()) + 60, k=key):
+    expiry = int(time.time()) + 60
+
+    def token(role="employee", exp=expiry, k=key):
         return jwt.encode(
-            dict(sub="a", role=role, iss="morio", aud="morio", exp=exp),
+            {"sub": "a", "role": role, "iss": "morio", "aud": "morio", "exp": exp},
             k,
             algorithm="HS256",
         )

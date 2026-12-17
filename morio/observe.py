@@ -3,10 +3,12 @@ import logging
 import time
 from contextvars import ContextVar
 from uuid import uuid4
-from opentelemetry import trace
-from morio.config import setting
+
 import redis.asyncio as redis
 from fastapi import HTTPException
+from opentelemetry import trace
+
+from morio.config import setting
 
 tracer = trace.get_tracer("morio.chat")
 cache = redis.from_url(
@@ -47,7 +49,12 @@ class Observe:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         start = time.monotonic()
-        stats = dict(request_id=str(uuid4()), tokens=0, usd=0.0, cost_complete=True)
+        stats = {
+            "request_id": str(uuid4()),
+            "tokens": 0,
+            "usd": 0.0,
+            "cost_complete": True,
+        }
         token = usage.set(stats)
         with tracer.start_as_current_span("morio.request") as span:
             try:

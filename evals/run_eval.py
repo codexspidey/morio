@@ -1,8 +1,9 @@
 import json
-import time
 import sys
+import time
 from pathlib import Path
 from statistics import mean
+
 from morio.config import setting
 from morio.content import REFUSAL
 
@@ -33,13 +34,13 @@ def run() -> int:
         for line in Path("evals/golden.jsonl").read_text().splitlines():
             case = json.loads(line)
             token = jwt.encode(
-                dict(
-                    sub="morio-eval",
-                    role=case["role"],
-                    iss="morio",
-                    aud="morio",
-                    exp=int(time.time()) + 120,
-                ),
+                {
+                    "sub": "morio-eval",
+                    "role": case["role"],
+                    "iss": "morio",
+                    "aud": "morio",
+                    "exp": int(time.time()) + 120,
+                },
                 setting("JWT_SECRET"),
                 algorithm="HS256",
             )

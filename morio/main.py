@@ -1,19 +1,21 @@
-from morio.observe import Observe, cache, record, tracer
-from morio import guardrails as guards
-from morio.content import REFUSAL
-from morio.tools import propose, approve
-from uuid import UUID, uuid4
-from morio.memory import validate, roll
 import json
-import litellm
+from uuid import UUID, uuid4
+
 import asyncpg
-from fastapi import FastAPI, Depends
+import litellm
+from fastapi import Depends, FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
+
+from morio import guardrails as guards
 from morio.auth import User, identity
 from morio.config import setting
-from morio.content import answer
+from morio.content import REFUSAL, answer
+from morio.memory import roll, validate
+from morio.observe import Observe, cache, record, tracer
 from morio.retrieval import retrieve
+from morio.tools import approve, propose
 
 app = FastAPI()
 app.add_middleware(Observe)
@@ -81,12 +83,12 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 {
                     "role": "user",
                     "content": json.dumps(
-                        dict(
-                            history=history,
-                            summary=row["summary"],
-                            question=body.question,
-                            documents=docs,
-                        )
+                        {
+                            "history": history,
+                            "summary": row["summary"],
+                            "question": body.question,
+                            "documents": docs,
+                        }
                     ),
                 },
             ]
@@ -112,8 +114,8 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 await cache.set(ck, result, ex=300)
             history.extend(
                 [
-                    dict(role="user", content=body.question),
-                    dict(role="assistant", content=result),
+                    {"role": "user", "content": body.question},
+                    {"role": "assistant", "content": result},
                 ]
             )
             await c.execute(
@@ -124,7 +126,19 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
             )
             for i in range(0, len(result), 16):
                 yield event("token", result[i : i + 16])
-        except Exception:
+        except litellm.RateLimitError:
+            yield event("error", "rate_limit")
+        except (
+            asyncpg.PostgresError,
+            RedisError,
+            OSError,
+            ValueError,
+            KeyError,
+            litellm.APIError,
+            litellm.APIConnectionError,
+            litellm.AuthenticationError,
+            litellm.BadRequestError,
+        ):
             yield event("error", "Unavailable")
         finally:
             if c:
