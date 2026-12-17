@@ -18,3 +18,20 @@ def test_faithfulness():
     assert score(case, paths, "You get 20 days [2].")["faithfulness"]
     for text in ["20 days [1]", "not 20 days [2]", "20 days [2] [3]", "30 days [2]"]:
         assert not score(case, paths, text)["faithfulness"]
+
+
+def test_every_error_counts_in_every_metric():
+    from evals.run_eval import summarize
+
+    negative = score(
+        {"path": None}, [], "I couldn't find this in the company documents."
+    )
+    errors = {14: "invalid_citation", 21: "rate limit exhausted"}
+    report = summarize({22: negative}, errors, 4, [21])
+    assert report["errors"] == errors
+    assert set(report["failed_cases"]) == {14, 21}
+    for metric in report["metrics"].values():
+        assert metric["n"] == 3 and metric["value"] == pytest.approx(1 / 3)
+    assert all(
+        m["value"] == 0 for m in summarize({}, errors, 4, [21])["metrics"].values()
+    )
