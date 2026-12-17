@@ -29,7 +29,9 @@ docker compose exec morio-api ruff check --no-cache .
 docker compose exec morio-api python -m evals.run_eval
 ```
 
-Evals use live paid calls after sample ingestion. Threshold settings MORIO_MIN_RECALL, MORIO_MIN_MRR, MORIO_MIN_REFUSAL and MORIO_MIN_CITATION default to .85, .75, 1 and .8. Recall@5 and MRR use one expected file per answerable question. Refusal accuracy covers negative cases. Citation checks require the exact golden line and correct source number.
+Evals use live provider calls after sample ingestion and consume provider quota. Start with `python -m evals.run_eval --limit 4 --delay 4 --retries 3` for three answerable questions and one refusal, then remove `--limit 4` for the full suite. Each run uses a fresh subject to avoid cached responses. HTTP 429 and SSE rate limits trigger exponential backoff. The report separates rate events, exhausted cases and other errors. Metrics only include completed responses. Missing metrics, exhausted retries, errors and failed thresholds cause a nonzero exit. Set `MORIO_INGEST_DELAY` in seconds to pace sample embeddings (default 0).
+
+Threshold settings MORIO_MIN_RECALL, MORIO_MIN_MRR, MORIO_MIN_REFUSAL and MORIO_MIN_CITATION default to .85, .75, 1 and .8. Recall@5 and MRR use one expected file per answerable question. Refusal accuracy covers negative cases. Citation checks require the exact golden line and correct source number. This strict metric penalizes paraphrases. The separate faithfulness proxy (`MORIO_MIN_FAITHFULNESS`, default .8) requires the expected fact and its source citation, rejects extra numbers and checks for simple negations. It can miss unsupported extra claims or reject equivalent wording. It does not measure semantic entailment.
 
 ## Architecture
 

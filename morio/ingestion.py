@@ -4,10 +4,25 @@ import sys
 from pathlib import Path
 
 import asyncpg
+import litellm
 
 from morio.config import setting
 from morio.content import chunks
 from morio.retrieval import embed, embedding_model
+
+
+async def embed_document(text: str) -> str:
+    delay = float(setting("INGEST_DELAY", "0"))
+    for attempt in range(4):
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            return await embed(text)
+        except litellm.RateLimitError:
+            if attempt == 3:
+                raise
+            await asyncio.sleep(5 * 2**attempt)
+    raise RuntimeError("Embedding retries exhausted")
 
 
 async def ingest(root: Path) -> None:
@@ -43,7 +58,7 @@ async def ingest(root: Path) -> None:
                         int(level),
                         version,
                         part,
-                        await embed(part),
+                        await embed_document(part),
                     )
             await c.execute(
                 "delete from documents where not(path=any($1::text[]))", seen
