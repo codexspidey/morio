@@ -4,21 +4,46 @@ import re
 import sys
 import time
 import uuid
+from functools import cache
 from pathlib import Path
 
 from morio.config import setting
-from morio.content import CITATION, REFUSAL, citations
+from morio.content import CITATION, REFUSAL, chunks, citations, normalize_citations
+
+
+@cache
+def sample_chunks() -> dict[str, str]:
+    # The sample corpus has one chunk per file. Never infer a specific
+    # retrieved passage from a multi-chunk file or open a server-supplied path.
+    corpus = {}
+    for file in Path("docs/sample").glob("*.md"):
+        parts = chunks(file.read_text().split("\n", 1)[1])
+        if len(parts) == 1:
+            corpus[file.name] = parts[0].casefold()
+    return corpus
 
 
 def score(case: dict, paths: list[str], result: str) -> dict:
     target = case["path"]
     if target is None:
         return {key: int(result == REFUSAL) for key in THRESHOLDS}
+    result = normalize_citations(result)
+    refs = citations(result, len(paths))
+    cited = [paths[n - 1] for n in refs]
+    expected = case["expected"].casefold().rstrip(".")
+    relevant = [
+        path
+        for path in cited
+        if path == target or expected in sample_chunks().get(path, "").rstrip(".")
+    ]
+    precision = len(relevant) / len(cited) if cited else 0
+    # One expected source/fact per golden case, regardless of repeated citations.
+    recall = int(bool(relevant))
     rank = paths.index(target) + 1 if target in paths else 0
     fact = case["expected"].split(" is ", 1)[-1].rstrip(".").lower()
     plain = " ".join(CITATION.sub("", result).lower().split())
     supported = (
-        rank in citations(result, len(paths))
+        recall
         and re.search(r"\b" + re.escape(fact) + r"\b", plain)
         and not re.search(r"\b(?:not|never|no)\b", plain)
         and set(re.findall(r"\d+", plain)) <= set(re.findall(r"\d+", fact))
@@ -28,12 +53,10 @@ def score(case: dict, paths: list[str], result: str) -> dict:
         "faithfulness": int(bool(supported)),
         "recall": int(bool(rank)),
         "mrr": 1 / rank if rank else 0,
-        "citation": int(
-            bool(rank)
-            and result == f"{case['expected']} [{rank}]"
-            and case["expected"]
-            in (Path("docs/sample") / target).read_text().splitlines()
-        ),
+        "citation_precision": precision,
+        "citation_recall": recall,
+        # Combined correctness for callers of score(), independent of wording.
+        "citation": int(precision == 1 and bool(supported)),
     }
 
 
@@ -154,8 +177,9 @@ THRESHOLDS = {
     "recall": 0.85,
     "mrr": 0.75,
     "refusal": 1.0,
-    "citation": 0.8,
-    "faithfulness": 0.8,
+    "citation_precision": 1.0,
+    "citation_recall": 1.0,
+    "faithfulness": 1.0,
 }
 
 

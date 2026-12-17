@@ -42,3 +42,26 @@ def test_manager_duration_unicode_space():
     assert score(
         case, [case["path"]], "Manager training duration is 8\u202fhours. [1]"
     )["faithfulness"]
+
+
+def test_citation_precision_and_recall_are_independent_of_wording():
+    case = {"path": "policy-0.md", "expected": "Annual leave is 20 days."}
+    paths = ["policy-1.md", "policy-0.md"]
+    good = score(case, paths, "You have 20 days of annual leave [2].")
+    assert good["citation_precision"] == good["citation_recall"] == 1
+    mixed = score(case, paths, "You have 20 days [1] [2].")
+    assert mixed["citation_precision"] == 0.5
+    assert mixed["citation_recall"] == 1
+    wrong = score(case, paths, "You have 99 days [2].")
+    assert wrong["citation_precision"] == wrong["citation_recall"] == 1
+    assert wrong["faithfulness"] == 0
+    for suffix in ("", "[1]", "[2] [3]", "[2] [0]", "[x]"):
+        failed = score(case, paths, "You have 20 days " + suffix)
+        assert failed["citation_precision"] == failed["citation_recall"] == 0
+
+
+def test_equivalent_source_supports_same_fact():
+    case = {"path": "another.md", "expected": "Annual leave is 20 days."}
+    row = score(case, ["policy-0.md"], "20 days [1].")
+    assert row["citation_precision"] == row["citation_recall"] == 1
+    assert row["recall"] == 0
