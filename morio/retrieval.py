@@ -1,17 +1,35 @@
-from morio.observe import record
-import litellm
+import math
+
 import asyncpg
+import litellm
+
 from morio.config import setting
+from morio.observe import record
+
+EMBED_DIMENSIONS = 1536
+
+
+def embedding_model() -> str:
+    return setting("EMBED_MODEL", "gemini/gemini-embedding-001")
 
 
 async def embed(text: str) -> str:
     r = await litellm.aembedding(
-        model=setting("EMBED_MODEL", "text-embedding-3-small"),
+        model=embedding_model(),
         input=[text],
-        api_key=setting("API_KEY"),
+        api_key=setting("EMBED_API_KEY", setting("API_KEY")),
+        dimensions=EMBED_DIMENSIONS,
     )
     record(r)
-    return str(r.data[0]["embedding"])
+    vector = r.data[0]["embedding"]
+    if len(vector) != EMBED_DIMENSIONS:
+        raise ValueError(
+            f"Expected {EMBED_DIMENSIONS} embedding dimensions, got {len(vector)}"
+        )
+    norm = math.hypot(*vector)
+    if not norm or not math.isfinite(norm):
+        raise ValueError("Embedding must have a finite, nonzero L2 norm")
+    return str([value / norm for value in vector])
 
 
 async def retrieve(c: asyncpg.Connection, q: str, level: int) -> list[dict]:

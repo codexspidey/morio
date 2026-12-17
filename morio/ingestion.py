@@ -2,10 +2,12 @@ import asyncio
 import hashlib
 import sys
 from pathlib import Path
+
 import asyncpg
+
 from morio.config import setting
 from morio.content import chunks
-from morio.retrieval import embed
+from morio.retrieval import embed, embedding_model
 
 
 async def ingest(root: Path) -> None:
@@ -23,7 +25,7 @@ async def ingest(root: Path) -> None:
                 seen.append(path)
                 text = p.read_text(encoding="utf8")
                 digest = hashlib.sha256(
-                    (setting("EMBED_MODEL") + "|" + text).encode()
+                    (embedding_model() + "|" + text).encode()
                 ).hexdigest()
                 if digest == await c.fetchval(
                     "select digest from documents where path=$1", path

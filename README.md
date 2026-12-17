@@ -4,7 +4,11 @@ The secure, permission-aware enterprise AI assistant.
 
 ## Local setup
 
-Copy .env.example to .env. Generate independent hex values with `openssl rand -hex 32` for MORIO_JWT_SECRET and MORIO_DB_PASSWORD. Set MORIO_API_KEY for OpenAI. Run from the project root.
+Copy .env.example to .env. Generate independent hex values with `openssl rand -hex 32` for MORIO_JWT_SECRET and MORIO_DB_PASSWORD. Set `MORIO_API_KEY` to your Groq key and use the `groq/` prefix for both `MORIO_MODEL` and `MORIO_CHEAP_MODEL`.
+
+Groq has no embeddings endpoint, so set `MORIO_EMBED_MODEL=gemini/gemini-embedding-001` and put the full Google AI Studio key (now prefixed `AQ.`) in `MORIO_EMBED_API_KEY`. Only omitting the variable reuses `MORIO_API_KEY`. A blank value stays blank. Rerun ingestion whenever the embedding model changes.
+
+Run from the project root.
 
 ```sh
 docker compose up --build -d
@@ -43,7 +47,7 @@ flowchart LR
   API --> PG
 ```
 
-Employee 1, manager 2, HR 3 and exec 4 inherit lower clearances. HS256 is for development. Replace verify with issuer-bound OIDC verification for deployment. See docs/DECISIONS.md. Redis limits each subject to 60 authenticated requests per minute. Cache TTL is five minutes. MORIO_RERANK=1 enables word overlap. MORIO_CHEAP_MODEL and MORIO_MODEL default to gpt-4o-mini and gpt-4o. MORIO_EMBED_MODEL must produce 1536 dimensions. Request logs include generated IDs, latency, tokens and provider cost when available.
+Employee 1, manager 2, HR 3 and exec 4 inherit lower clearances. HS256 is for development. Replace verify with issuer-bound OIDC verification for deployment. See docs/DECISIONS.md. Redis limits each subject to 60 authenticated requests per minute. Cache TTL is five minutes. MORIO_RERANK=1 enables word overlap. MORIO_CHEAP_MODEL and MORIO_MODEL default to gpt-4o-mini and gpt-4o. Morio requests 1536 dimensions and L2-normalizes document and query vectors. Request logs include generated IDs, latency, tokens and provider cost when available.
 
 ## Dependencies
 

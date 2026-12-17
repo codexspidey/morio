@@ -1,6 +1,16 @@
+from types import SimpleNamespace as Obj
+
 import pytest
 
 asyncpg = pytest.importorskip("asyncpg")
+
+
+async def embedding(**kwargs):
+    return Obj(
+        data=[{"embedding": [1] * 1536}],
+        usage=Obj(total_tokens=1),
+        _hidden_params={"response_cost": 0},
+    )
 
 
 @pytest.mark.asyncio
@@ -8,10 +18,7 @@ async def test_permissions(monkeypatch):
     from morio import retrieval
     from morio.config import setting
 
-    async def embedding(q):
-        return str([1] * 1536)
-
-    monkeypatch.setattr(retrieval, "embed", embedding)
+    monkeypatch.setattr(retrieval.litellm, "aembedding", embedding)
     c = await asyncpg.connect(setting("DATABASE_URL"))
     try:
         await c.execute(
@@ -22,7 +29,7 @@ async def test_permissions(monkeypatch):
                 "insert into chunks(path,access_level,body,embedding) values($1,$2,'merger',$3::text::vector)",
                 str(n),
                 n,
-                await embedding(""),
+                str([1] * 1536),
             )
         assert [d["path"] for d in await retrieval.retrieve(c, "merger", 1)] == ["1"]
         assert len(await retrieval.retrieve(c, "merger", 4)) == 2
@@ -32,10 +39,10 @@ async def test_permissions(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_approval(monkeypatch):
-    from morio.tools import propose, approve, User, litellm, HTTPException
-    from morio.config import setting
-    from types import SimpleNamespace as Obj
     from uuid import UUID, uuid4
+
+    from morio.config import setting
+    from morio.tools import HTTPException, User, approve, litellm, propose
 
     async def model(**kwargs):
         return Obj(choices=[Obj(message=Obj(content="apply_leave"))])
@@ -59,15 +66,16 @@ async def test_approval(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_chat_isolation(monkeypatch):
+    import secrets
+    import time
+    from uuid import uuid4
+
     import httpx
     import jwt
-    import time
-    import secrets
-    from uuid import uuid4
-    from types import SimpleNamespace as Obj
-    from morio.main import app, litellm
+
     from morio import retrieval
     from morio.config import setting
+    from morio.main import app, litellm
     from morio.observe import cache
 
     key = secrets.token_hex(32)
@@ -75,9 +83,6 @@ async def test_chat_isolation(monkeypatch):
     owner = str(uuid4())
     marker = "unique" + uuid4().hex.translate(str.maketrans("0123456789", "ghijklmnop"))
     vector = str([1] * 1536)
-
-    async def embed(q):
-        return vector
 
     async def model(**kwargs):
         prompt = kwargs["messages"][-1]["content"]
@@ -89,7 +94,7 @@ async def test_chat_isolation(monkeypatch):
             _hidden_params={"response_cost": 0},
         )
 
-    monkeypatch.setattr(retrieval, "embed", embed)
+    monkeypatch.setattr(retrieval.litellm, "aembedding", embedding)
     monkeypatch.setattr(litellm, "acompletion", model)
     c = await asyncpg.connect(setting("DATABASE_URL"))
     try:
