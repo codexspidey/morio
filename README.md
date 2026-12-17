@@ -56,3 +56,5 @@ FastAPI supplies validation and SSE via Starlette, Uvicorn serves ASGI, asyncpg 
 ## Limitations
 
 HR, Jira and Slack are mock database writes only. No real delegation or delivery. Regex filters miss novel attacks and PII formats. Questions, document data and tool requests reach the configured provider. Session and audit data persist in plaintext. No retention job or approval expiry. Configure TLS, least-privilege database roles, secret management, encryption, provider controls and telemetry export before production. Compose uses the bootstrap DB owner. Connections are per request and vector search is exact. Load, concurrency, recovery and capacity for 10,000 employees remain unverified.
+
+Run `scripts/e2e.sh` from a Python environment with the project dependencies and curl (7.82+). Export the same MORIO settings as the running API and optionally set `MORIO_E2E_URL` (default `http://localhost:8000`). Use a disposable database because sample ingestion prunes other documents. The script makes live provider calls and approves one mock leave request.
