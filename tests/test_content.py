@@ -101,3 +101,16 @@ def test_unicode_citations_are_validated():
     )
     for invalid in ("【0】", "【01】", "【2】", "【1]", "[1】", "【1,2】"):
         assert answer("TunnelBlue [1] " + invalid, docs) == REFUSAL
+
+
+def test_evidence_uses_same_order_as_sources():
+    from morio.main import evidence
+
+    docs = [
+        {"path": "z.md", "body": "VPN client is TunnelBlue."},
+        {"path": "a.md", "body": "Manager training duration is 8 hours."},
+    ]
+    assert evidence(docs) == [
+        {"citation": "[1]", "text": "VPN client is TunnelBlue."},
+        {"citation": "[2]", "text": "Manager training duration is 8 hours."},
+    ]
