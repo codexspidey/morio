@@ -1,3 +1,5 @@
+from uuid import UUID, uuid4
+from morio.memory import validate, roll
 import json
 import litellm
 import asyncpg
@@ -13,6 +15,7 @@ app = FastAPI()
 
 
 class Chat(BaseModel):
+    session_id: UUID = Field(default_factory=uuid4)
     question: str = Field(min_length=1, max_length=4000)
 
 
@@ -34,6 +37,16 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
         c = None
         try:
             c = await asyncpg.connect(setting("DATABASE_URL"))
+            key = (user.id, user.level, body.session_id)
+            await c.execute(
+                "insert into sessions(owner,level,id) values($1,$2,$3) on conflict do nothing",
+                *key,
+            )
+            row = await c.fetchrow(
+                "select history,summary from sessions where owner=$1 and level=$2 and id=$3",
+                *key,
+            )
+            history = validate(json.loads(row["history"]))
             docs = await retrieve(c, body.question, user.level)
             yield event(
                 "sources", [{"path": d["path"], "version": d["version"]} for d in docs]
@@ -42,7 +55,14 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 {"role": "system", "content": SYSTEM},
                 {
                     "role": "user",
-                    "content": json.dumps(dict(question=body.question, documents=docs)),
+                    "content": json.dumps(
+                        dict(
+                            history=history,
+                            summary=row["summary"],
+                            question=body.question,
+                            documents=docs,
+                        )
+                    ),
                 },
             ]
             response = await litellm.acompletion(
@@ -51,6 +71,18 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 messages=messages,
             )
             result = answer(response.choices[0].message.content or "", docs)
+            history.extend(
+                [
+                    dict(role="user", content=body.question),
+                    dict(role="assistant", content=result),
+                ]
+            )
+            await c.execute(
+                "update sessions set summary=$4,history=$5 where owner=$1 and level=$2 and id=$3 and history=$6",
+                *key,
+                *roll(row["summary"], history),
+                row["history"],
+            )
             for i in range(0, len(result), 16):
                 yield event("token", result[i : i + 16])
         except Exception:
@@ -58,6 +90,6 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
         finally:
             if c:
                 await c.close()
-        yield event("done", {})
+        yield event("done", {"session_id": str(body.session_id)})
 
     return StreamingResponse(stream(), media_type="text/event-stream")
