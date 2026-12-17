@@ -247,7 +247,7 @@ async def deltas(*texts):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("citation", ["[1]", "[99]"])
+@pytest.mark.parametrize("citation", ["[1]", "[99]", "【1】"])
 async def test_stream_before_completion(monkeypatch, citation):
     import asyncio
     from uuid import uuid4
@@ -264,7 +264,8 @@ async def test_stream_before_completion(monkeypatch, citation):
         nonlocal finished
         yield Obj(choices=[Obj(delta=Obj(content="Streaming works. "))])
         await gate.wait()
-        yield Obj(choices=[Obj(delta=Obj(content=citation))])
+        for char in citation:
+            yield Obj(choices=[Obj(delta=Obj(content=char))])
         finished = True
 
     async def model(**kwargs):

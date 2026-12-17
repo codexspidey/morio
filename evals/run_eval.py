@@ -16,7 +16,7 @@ def score(case: dict, paths: list[str], result: str) -> dict:
         return {key: int(result == REFUSAL) for key in THRESHOLDS}
     rank = paths.index(target) + 1 if target in paths else 0
     fact = case["expected"].split(" is ", 1)[-1].rstrip(".").lower()
-    plain = CITATION.sub("", result).lower()
+    plain = " ".join(CITATION.sub("", result).lower().split())
     supported = (
         rank in citations(result, len(paths))
         and re.search(r"\b" + re.escape(fact) + r"\b", plain)

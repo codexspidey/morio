@@ -80,3 +80,24 @@ def test_synthesis():
     assert answer("No sources.", docs) == REFUSAL
     assert answer("NONE", docs) == REFUSAL
     assert answer(text, []) == REFUSAL
+
+
+def test_unicode_citations_are_validated():
+    docs = [{"body": "VPN client is TunnelBlue."}]
+    assert (
+        answer("The VPN client is **TunnelBlue**【1】.", docs)
+        == "The VPN client is **TunnelBlue**[1]."
+    )
+    assert (
+        answer(
+            "The WiFi network is named **MorioOffice**【1】.",
+            [{"body": "WiFi network is MorioOffice."}],
+        )
+        == "The WiFi network is named **MorioOffice**[1]."
+    )
+    assert (
+        answer("8\u202fhours【1】", [{"body": "Manager training duration is 8 hours."}])
+        == "8\u202fhours[1]"
+    )
+    for invalid in ("【0】", "【01】", "【2】", "【1]", "[1】", "【1,2】"):
+        assert answer("TunnelBlue [1] " + invalid, docs) == REFUSAL

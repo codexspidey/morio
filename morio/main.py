@@ -11,7 +11,7 @@ from redis.exceptions import RedisError
 from morio import guardrails as guards
 from morio.auth import User, identity
 from morio.config import setting
-from morio.content import REFUSAL, answer
+from morio.content import REFUSAL, answer, normalize_citations
 from morio.memory import roll, validate
 from morio.observe import Observe, cache, record, tracer
 from morio.retrieval import retrieve
@@ -126,7 +126,9 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                             or REFUSAL.startswith(raw.strip())
                         ):
                             continue
-                        prefix = guards.stable_prefix(raw.lstrip(), user.level)
+                        prefix = guards.stable_prefix(
+                            normalize_citations(raw.lstrip()), user.level
+                        )
                         if not prefix.startswith(sent):
                             raise ValueError("Output changed after redaction")
                         if prefix != sent:

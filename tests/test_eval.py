@@ -35,3 +35,10 @@ def test_every_error_counts_in_every_metric():
     assert all(
         m["value"] == 0 for m in summarize({}, errors, 4, [21])["metrics"].values()
     )
+
+
+def test_manager_duration_unicode_space():
+    case = {"path": "policy-20.md", "expected": "Manager training duration is 8 hours."}
+    assert score(
+        case, [case["path"]], "Manager training duration is 8\u202fhours. [1]"
+    )["faithfulness"]

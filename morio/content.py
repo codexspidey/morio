@@ -23,16 +23,22 @@ def chunks(text: str) -> list[str]:
 CITATION = re.compile(r"\[([1-9][0-9]{0,5})\]")
 
 
+def normalize_citations(text: str) -> str:
+    """Canonicalize paired numeric markers without repairing malformed references."""
+    return re.sub(r"【([1-9][0-9]{0,5})】", r"[\1]", text)
+
+
 def citations(raw: str, count: int) -> list[int]:
+    raw = normalize_citations(raw)
     refs = [int(n) for n in CITATION.findall(raw)]
     plain = CITATION.sub("", raw).replace("[redacted]", "")
-    if "[" in plain or "]" in plain or any(n > count for n in refs):
+    if any(c in plain for c in "[]【】") or any(n > count for n in refs):
         return []
     return refs
 
 
 def answer(raw: str, docs: list[dict]) -> str:
-    text = raw.strip()
+    text = normalize_citations(raw.strip())
     refs = citations(text, len(docs))
     if not refs or guard(text):
         return REFUSAL
