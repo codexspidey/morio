@@ -1,3 +1,4 @@
+from morio.observe import record
 import litellm
 import asyncpg
 from morio.config import setting
@@ -9,6 +10,7 @@ async def embed(text: str) -> str:
         input=[text],
         api_key=setting("API_KEY"),
     )
+    record(r)
     return str(r.data[0]["embedding"])
 
 

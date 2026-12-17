@@ -1,3 +1,5 @@
+from morio.observe import record, tracer
+from morio.guardrails import redact
 from uuid import UUID, uuid4
 from typing import Protocol
 import asyncpg
@@ -37,13 +39,14 @@ registry: dict[str, tuple[str, Backend]] = {
 }
 
 
+@tracer.start_as_current_span("tool.propose")
 async def propose(c: asyncpg.Connection, u: User, q: str) -> tuple[str, object]:
     command, _, args = q.partition(" ")
     name = command[1:]
     mode, backend = registry[name]
     key = uuid4()
     if mode == "WRITE":
-        if not args.strip():
+        if not args.strip() or redact(args, u.level) != args:
             raise ValueError
         r = await litellm.acompletion(
             model=setting("MODEL", "gpt-4o-mini"),
@@ -56,6 +59,7 @@ async def propose(c: asyncpg.Connection, u: User, q: str) -> tuple[str, object]:
                 dict(role="user", content=q),
             ],
         )
+        record(r)
         if r.choices[0].message.content.strip() != name:
             raise ValueError
     await c.execute(
@@ -74,6 +78,7 @@ async def propose(c: asyncpg.Connection, u: User, q: str) -> tuple[str, object]:
     )
 
 
+@tracer.start_as_current_span("tool.approve")
 async def approve(id: UUID, user: User = Depends(identity)) -> dict:
     c = await asyncpg.connect(setting("DATABASE_URL"))
     try:

@@ -1,3 +1,6 @@
+from morio.observe import Observe, cache, record, tracer
+from morio import guardrails as guards
+from morio.content import REFUSAL
 from morio.tools import propose, approve
 from uuid import UUID, uuid4
 from morio.memory import validate, roll
@@ -13,6 +16,7 @@ from morio.content import answer
 from morio.retrieval import retrieve
 
 app = FastAPI()
+app.add_middleware(Observe)
 app.post("/approvals/{id}")(approve)
 
 
@@ -38,10 +42,16 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
     async def stream():
         c = None
         try:
+            if guards.guard(body.question):
+                yield event("sources", [])
+                yield event("token", REFUSAL)
+                yield event("done", {})
+                return
             c = await asyncpg.connect(setting("DATABASE_URL"))
             if body.question.startswith("/"):
                 yield event("sources", [])
-                yield event(*await propose(c, user, body.question))
+                kind, data = await propose(c, user, body.question)
+                yield event(kind, data)
                 yield event("done", {"session_id": str(body.session_id)})
                 return
             key = (user.id, user.level, body.session_id)
@@ -54,7 +64,15 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 *key,
             )
             history = validate(json.loads(row["history"]))
-            docs = await retrieve(c, body.question, user.level)
+            with tracer.start_as_current_span("retrieval"):
+                docs = [
+                    d
+                    for d in await retrieve(c, body.question, user.level)
+                    if not guards.guard(d["body"])
+                ]
+            for d in docs:
+                for field in d:
+                    d[field] = guards.redact(d[field], user.level)
             yield event(
                 "sources", [{"path": d["path"], "version": d["version"]} for d in docs]
             )
@@ -72,12 +90,26 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                     ),
                 },
             ]
-            response = await litellm.acompletion(
-                model=setting("MODEL", "gpt-4o-mini"),
-                api_key=setting("API_KEY"),
-                messages=messages,
+            model = (
+                setting("CHEAP_MODEL", "gpt-4o-mini")
+                if len(body.question.split()) < 12
+                else setting("MODEL", "gpt-4o")
             )
-            result = answer(response.choices[0].message.content or "", docs)
+            ck = guards.cache_key(user.id, user.level, [model, messages])
+            result = await cache.get(ck)
+            if result is None:
+                with tracer.start_as_current_span("prompt"):
+                    response = await litellm.acompletion(
+                        model=model,
+                        api_key=setting("API_KEY"),
+                        messages=messages,
+                        max_tokens=800,
+                    )
+                    record(response)
+                result = guards.redact(
+                    answer(response.choices[0].message.content or "", docs), user.level
+                )
+                await cache.set(ck, result, ex=300)
             history.extend(
                 [
                     dict(role="user", content=body.question),
