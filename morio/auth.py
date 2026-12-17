@@ -1,4 +1,3 @@
-from morio.observe import limit
 from dataclasses import dataclass
 import jwt
 from fastapi import Depends, HTTPException
@@ -35,6 +34,8 @@ def verify(token: str) -> User:
 
 
 async def identity(b: HTTPAuthorizationCredentials = Depends(HTTPBearer())) -> User:
+    from morio.observe import limit
+
     user = verify(b.credentials)
     await limit(user.id)
     return user

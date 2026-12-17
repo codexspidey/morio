@@ -1,4 +1,5 @@
-import time, secrets
+import time
+import secrets
 import pytest
 
 jwt = pytest.importorskip("jwt")

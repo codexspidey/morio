@@ -1,4 +1,6 @@
-import asyncio, hashlib, sys
+import asyncio
+import hashlib
+import sys
 from pathlib import Path
 import asyncpg
 from morio.config import setting

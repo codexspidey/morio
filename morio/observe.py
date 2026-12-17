@@ -1,4 +1,6 @@
-import json, logging, time
+import json
+import logging
+import time
 from contextvars import ContextVar
 from uuid import uuid4
 from opentelemetry import trace

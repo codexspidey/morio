@@ -1,0 +1,54 @@
+# Morio - Secure Enterprise AI Assistant
+
+The secure, permission-aware enterprise AI assistant.
+
+## Local setup
+
+Copy .env.example to .env. Generate independent hex values with `openssl rand -hex 32` for MORIO_JWT_SECRET and MORIO_DB_PASSWORD. Set MORIO_API_KEY for OpenAI. Run from the project root.
+
+```sh
+docker compose up --build -d
+docker compose exec morio-api python -m morio.ingestion
+curl localhost:8000/health
+TOKEN=$(docker compose exec -T morio-api python -c 'import os,time,jwt; print(jwt.encode(dict(sub="alice",role="employee",iss="morio",aud="morio",exp=int(time.time())+900),os.environ["MORIO_JWT_SECRET"],algorithm="HS256"))')
+curl -N localhost:8000/chat -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"question":"What is the annual leave?"}'
+```
+
+Wait for API startup before ingestion. The CLI defaults to docs/sample and accepts a complete replacement directory. Missing files are pruned. Markdown starts with e.g. `HR|1|v2` followed by headings and one fact per line. Rebuild when changing bundled files. Use a disposable deployment for tests and evals.
+
+Pass the UUID from done as session_id for follow-ups. SSE carries sources, token fragments or tool_request, error on failure, and done. Try /my_actions for the count or /apply_leave tomorrow, /raise_it_ticket broken keyboard, /send_slack_message #team hello as question strings. Review the exact summary before confirming.
+
+```sh
+curl -X POST "localhost:8000/approvals/$ID" -H "Authorization: Bearer $TOKEN"
+docker compose exec morio-api python -m pytest -q
+docker compose exec morio-api ruff check --no-cache .
+docker compose exec morio-api python -m evals.run_eval
+```
+
+Evals use live paid calls after sample ingestion. Threshold settings MORIO_MIN_RECALL, MORIO_MIN_MRR, MORIO_MIN_REFUSAL and MORIO_MIN_CITATION default to .85, .75, 1 and .8. Recall@5 and MRR use one expected file per answerable question. Refusal accuracy covers negative cases. Citation checks require the exact golden line and correct source number.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Client --> API[FastAPI + JWT]
+  API --> Redis[Rate limit and exact cache]
+  API --> Search[SQL clearance filter + RRF]
+  Search --> PG[(Postgres + pgvector)]
+  Search --> Model[LiteLLM]
+  Model --> Verify[Excerpt check and redaction]
+  Verify --> Client
+  API --> Tools[Registry and approvals]
+  Tools --> PG
+  API --> PG
+```
+
+Employee 1, manager 2, HR 3 and exec 4 inherit lower clearances. HS256 is for development. Replace verify with issuer-bound OIDC verification for deployment. See docs/DECISIONS.md. Redis limits each subject to 60 authenticated requests per minute. Cache TTL is five minutes. MORIO_RERANK=1 enables word overlap. MORIO_CHEAP_MODEL and MORIO_MODEL default to gpt-4o-mini and gpt-4o. MORIO_EMBED_MODEL must produce 1536 dimensions. Request logs include generated IDs, latency, tokens and provider cost when available.
+
+## Dependencies
+
+FastAPI supplies validation and SSE via Starlette, Uvicorn serves ASGI, asyncpg runs SQL, redis provides async shared state, PyJWT verifies tokens, LiteLLM handles providers and pricing, opentelemetry-api supplies spans. pytest and pytest-asyncio run tests, Ruff checks code and HTTPX drives evals. Python 3.12 and Docker Compose are assumed.
+
+## Limitations
+
+HR, Jira and Slack are mock database writes only. No real delegation or delivery. Regex filters miss novel attacks and PII formats. Questions, document data and tool requests reach the configured provider. Session and audit data persist in plaintext. No retention job or approval expiry. Configure TLS, least-privilege database roles, secret management, encryption, provider controls and telemetry export before production. Compose uses the bootstrap DB owner. Connections are per request and vector search is exact. Load, concurrency, recovery and capacity for 10,000 employees remain unverified.
