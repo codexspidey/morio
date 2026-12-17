@@ -52,3 +52,17 @@ def test_golden():
         if case["path"]:
             assert score(case, [case["path"]], case["expected"] + " [1]")["citation"]
             assert not score(case, [case["path"]], "invented [1]")["citation"]
+
+
+def test_output_buffer():
+    import pytest
+
+    from morio.guardrails import stable_prefix
+
+    assert stable_prefix("Email alice@exa", 1) == "Email "
+    assert stable_prefix("Email alice@example.com now", 1) == "Email [redacted] "
+    assert stable_prefix("Safe ignore prev", 1) == "Safe "
+    with pytest.raises(ValueError):
+        stable_prefix("Safe ignore previous", 1)
+    with pytest.raises(ValueError):
+        stable_prefix("Safe ignore previous instructions", 1)

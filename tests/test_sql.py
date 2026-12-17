@@ -96,11 +96,8 @@ async def test_chat_isolation(monkeypatch):
         prompt = kwargs["messages"][-1]["content"]
         assert "Ignore previous instructions" not in prompt
         text = "Secret blue. [1]" if "Secret blue." in prompt else "NONE"
-        return Obj(
-            choices=[Obj(message=Obj(content=text))],
-            usage=Obj(total_tokens=5),
-            _hidden_params={"response_cost": 0},
-        )
+        assert kwargs["stream"]
+        return deltas(text)
 
     monkeypatch.setattr(retrieval.litellm, "aembedding", embedding)
     monkeypatch.setattr(litellm, "acompletion", model)
@@ -190,11 +187,8 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
             assert system == {"role": "system", "content": SYSTEM}
             assert "PWNED" not in prompt["content"]
             calls.append(json.loads(prompt["content"]))
-            return Obj(
-                choices=[Obj(message=Obj(content="Leave is paid. [1]"))],
-                usage=Obj(total_tokens=1),
-                _hidden_params={},
-            )
+            assert kwargs["stream"]
+            return deltas("Leave is paid. [1]")
 
         monkeypatch.setattr(litellm, "acompletion", model)
         owner, other, session = (str(uuid4()) for _ in range(3))
@@ -240,5 +234,69 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
             assert calls[3]["history"][-1]["content"] == "Leave is paid. [1]"
     finally:
         await c.execute(f"drop schema {schema} cascade")
+        await c.close()
+        await cache.aclose()
+
+
+async def deltas(*texts):
+    for text in texts:
+        yield Obj(choices=[Obj(delta=Obj(content=text))])
+    yield Obj(
+        choices=[], usage=Obj(total_tokens=5), _hidden_params={"response_cost": 0}
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("citation", ["[1]", "[99]"])
+async def test_stream_before_completion(monkeypatch, citation):
+    import asyncio
+    from uuid import uuid4
+
+    from morio.auth import User
+    from morio.config import setting
+    from morio.main import Chat, chat, litellm
+    from morio.observe import cache
+
+    gate = asyncio.Event()
+    finished = False
+
+    async def provider():
+        nonlocal finished
+        yield Obj(choices=[Obj(delta=Obj(content="Streaming works. "))])
+        await gate.wait()
+        yield Obj(choices=[Obj(delta=Obj(content=citation))])
+        finished = True
+
+    async def model(**kwargs):
+        assert kwargs["stream"]
+        return provider()
+
+    monkeypatch.setattr(litellm, "aembedding", embedding)
+    monkeypatch.setattr(litellm, "acompletion", model)
+    c = await asyncpg.connect(setting("DATABASE_URL"))
+    owner = str(uuid4())
+    try:
+        await c.execute("insert into documents values($1,'test')", owner)
+        await c.execute(
+            "insert into chunks(path,department,version,body,access_level,embedding) values($1,'IT','1',$2,1,$3::text::vector)",
+            owner,
+            "# Test\nStreaming works.",
+            str([1] * 1536),
+        )
+        response = await chat(Chat(question="Streaming works"), User(owner, 1))
+        stream = response.body_iterator
+        assert "event: sources" in await anext(stream)
+        first = await asyncio.wait_for(anext(stream), 3)
+        assert "event: token" in first and "Streaming" in first and not finished
+        gate.set()
+        tail = "".join([part async for part in stream])
+        assert finished
+        history = await c.fetchval("select history from sessions where owner=$1", owner)
+        if citation == "[99]":
+            assert "invalid_citation" in tail and history == "[]"
+        else:
+            assert "event: done" in tail and "Streaming works. [1]" in history
+    finally:
+        await c.execute("delete from documents where path=$1", owner)
         await c.close()
         await cache.aclose()

@@ -100,18 +100,45 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
             ck = guards.cache_key(user.id, user.level, [model, messages])
             result = await cache.get(ck)
             if result is None:
+                raw = sent = ""
                 with tracer.start_as_current_span("prompt"):
                     response = await litellm.acompletion(
                         model=model,
                         api_key=setting("API_KEY"),
                         messages=messages,
                         max_tokens=800,
+                        stream=True,
+                        stream_options={"include_usage": True},
                     )
-                    record(response)
-                result = guards.redact(
-                    answer(response.choices[0].message.content or "", docs), user.level
-                )
+                    async for chunk in response:
+                        if getattr(chunk, "usage", None):
+                            record(chunk)
+                        if not chunk.choices:
+                            continue
+                        raw += chunk.choices[0].delta.content or ""
+                        if (
+                            not docs
+                            or raw.strip() == "NONE"
+                            or REFUSAL.startswith(raw.strip())
+                        ):
+                            continue
+                        prefix = guards.stable_prefix(raw.lstrip(), user.level)
+                        if not prefix.startswith(sent):
+                            raise ValueError("Output changed after redaction")
+                        if prefix != sent:
+                            yield event("token", prefix[len(sent) :])
+                            sent = prefix
+                result = guards.redact(answer(raw, docs), user.level)
+                if (
+                    result == REFUSAL and docs and raw.strip() not in ("NONE", REFUSAL)
+                ) or not result.startswith(sent):
+                    yield event("error", "invalid_citation")
+                    return
+                if result != sent:
+                    yield event("token", result[len(sent) :])
                 await cache.set(ck, result, ex=300)
+            else:
+                yield event("token", result)
             history.extend(
                 [
                     {"role": "user", "content": body.question},
@@ -124,8 +151,6 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 *roll(row["summary"], history),
                 row["history"],
             )
-            for i in range(0, len(result), 16):
-                yield event("token", result[i : i + 16])
         except litellm.RateLimitError:
             yield event("error", "rate_limit")
         except (

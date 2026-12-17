@@ -35,3 +35,18 @@ def cache_key(owner: str, level: int, payload: object) -> str:
             json.dumps([owner, level, payload], sort_keys=True).encode()
         ).hexdigest()
     )
+
+
+def stable_prefix(text: str, level: int) -> str:
+    """Hold unfinished words, possible instructions and split PII across deltas."""
+    if guard(text):
+        raise ValueError("Unsafe output")
+    end = text.rfind(" ") + 1
+    for match in re.finditer(
+        r"(?:ignore|override).{0,74}$|reveal.{0,30}$|developer\s*$|pay\s*$"
+        r"|(?:USD|INR|[$€£₹])\s*[\d,.]*$|\+?\d[\d ().-]*$",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        end = min(end, match.start())
+    return redact(text[:end], level)
