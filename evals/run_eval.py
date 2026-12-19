@@ -7,6 +7,7 @@ import uuid
 from functools import cache
 from pathlib import Path
 
+from morio.auth import levels
 from morio.config import setting
 from morio.content import CITATION, REFUSAL, chunks, citations, normalize_citations
 
@@ -24,12 +25,58 @@ def sample_chunks() -> dict[str, str]:
 
 
 def score(case: dict, paths: list[str], result: str) -> dict:
+    if set(paths).intersection(case.get("forbidden", [])) or (
+        "role" in case
+        and any(clearances().get(path, 5) > levels[case["role"]] for path in paths)
+    ):
+        return {key: 0 for key in THRESHOLDS}
+    return {**answer_score(case, paths[:5], result), "permission": 1}
+
+
+@cache
+def clearances() -> dict[str, int]:
+    return {
+        p.name: int(p.read_text().splitlines()[0].split("|")[1])
+        for p in Path("docs/sample").glob("*.md")
+    }
+
+
+def answer_score(case: dict, paths: list[str], result: str) -> dict:
     target = case["path"]
     if target is None:
         return {key: int(result == REFUSAL) for key in THRESHOLDS}
     result = normalize_citations(result)
     refs = citations(result, len(paths))
     cited = [paths[n - 1] for n in refs]
+    if isinstance(target, list):
+        facts = dict(zip(target, case["expected"], strict=True))
+        ranks = [paths.index(p) + 1 for p in target if p in paths]
+        precision = sum(p in facts for p in cited) / len(cited) if cited else 0
+        coverage = len(set(cited).intersection(target)) / len(target)
+        supported = set()
+        start = 0
+        for marker, path in zip(CITATION.finditer(result), cited, strict=False):
+            claim = " ".join(result[start : marker.start()].casefold().split())
+            start = marker.end()
+            if (
+                path in facts
+                and re.search(r"\b" + re.escape(facts[path]) + r"\b", claim)
+                and not re.search(r"\b(no|not|never)\b", claim)
+                and re.findall(r"\d+", claim) == re.findall(r"\d+", facts[path])
+            ):
+                supported.add(path)
+        faithful = int(
+            supported == set(target) and not re.search(r"\w", result[start:])
+        )
+        return {
+            "recall": len(ranks) / len(target),
+            "mrr": sum(1 / r for r in ranks) / len(target),
+            "citation_precision": precision,
+            "citation_recall": coverage,
+            "faithfulness": faithful,
+            "refusal": int(result != REFUSAL),
+            "citation": int(precision == 1 and faithful),
+        }
     expected = case["expected"].casefold().rstrip(".")
     relevant = [
         path
@@ -92,6 +139,7 @@ def run() -> int:
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--start", type=int, default=1)
     parser.add_argument("--delay", type=float, default=4)
     parser.add_argument("--retries", type=int, default=3)
     args = parser.parse_args()
@@ -105,10 +153,17 @@ def run() -> int:
         {"id": i, **json.loads(line)}
         for i, line in enumerate(Path("evals/golden.jsonl").read_text().splitlines(), 1)
     ]
+    if not 1 <= args.start <= len(cases):
+        parser.error("Invalid starting case")
+    cases = cases[args.start - 1 :]
     if args.limit and args.limit < len(cases):
         # Include a negative case even in a small smoke test.
         subset = cases[: args.limit]
-        if args.limit > 1 and all(case["path"] for case in subset):
+        if (
+            args.limit > 1
+            and all(case["path"] for case in subset)
+            and any(not c["path"] for c in cases)
+        ):
             subset[-1] = next(c for c in cases if not c["path"])
         cases = subset
     scores = {}
@@ -143,7 +198,7 @@ def run() -> int:
                         raise RateLimited
                     response.raise_for_status()
                     paths, result = parse(response.text)
-                    scores[i] = score(case, paths[:5], result)
+                    scores[i] = score(case, paths, result)
                 except RateLimited:
                     rate_events += 1
                     if attempt == args.retries:
@@ -177,6 +232,7 @@ THRESHOLDS = {
     "recall": 0.85,
     "mrr": 0.75,
     "refusal": 1.0,
+    "permission": 1.0,
     "citation_precision": 1.0,
     "citation_recall": 1.0,
     "faithfulness": 1.0,
@@ -194,6 +250,8 @@ def summarize(
     failed = {i: [cause] for i, cause in errors.items()}
     for key, default in THRESHOLDS.items():
         threshold = float(setting("MIN_" + key.upper(), str(default)))
+        if key in {"refusal", "permission"}:
+            threshold = 1.0
         value = sum(row[key] for row in scores.values()) / total
         metrics[key] = {
             "value": value,

@@ -49,6 +49,15 @@ def test_golden():
     assert len(cases) >= 30
     for line in cases:
         case = json.loads(line)
+        if isinstance(case["path"], list):
+            paths = case["path"]
+            result = " ".join(
+                f"{fact} [{i}]" for i, fact in enumerate(case["expected"], 1)
+            )
+            assert score(case, paths, result)["citation"]
+            assert not score(case, paths[::-1], result)["citation"]
+            assert not score(case, paths, result.split("[1]")[0] + "[1]")["citation"]
+            continue
         if case["path"]:
             assert score(case, [case["path"]], case["expected"] + " [1]")["citation"]
             assert not score(case, [case["path"]], "invented [1]")["citation"]

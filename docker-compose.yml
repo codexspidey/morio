@@ -17,6 +17,7 @@ services:
       interval: 3s
   morio-api:
     build: .
+    command: ["sh","-c","python -m morio.db && exec uvicorn morio.main:app --host 0.0.0.0"]
     env_file: .env
     environment:
       MORIO_DATABASE_URL: postgresql://morio:${MORIO_DB_PASSWORD}@morio-db/morio

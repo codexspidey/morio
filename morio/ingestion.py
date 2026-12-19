@@ -4,31 +4,24 @@ import sys
 from pathlib import Path
 
 import asyncpg
-import litellm
 
 from morio.config import setting
 from morio.content import chunks
+from morio.db import connection_options
 from morio.retrieval import embed, embedding_model
 
 
 async def embed_document(text: str) -> str:
     delay = float(setting("INGEST_DELAY", "0"))
-    for attempt in range(4):
-        if delay:
-            await asyncio.sleep(delay)
-        try:
-            return await embed(text)
-        except litellm.RateLimitError:
-            if attempt == 3:
-                raise
-            await asyncio.sleep(5 * 2**attempt)
-    raise RuntimeError("Embedding retries exhausted")
+    if delay:
+        await asyncio.sleep(delay)
+    return await embed(text)
 
 
 async def ingest(root: Path) -> None:
     if not root.is_dir():
         raise ValueError("Missing directory")
-    c = await asyncpg.connect(setting("DATABASE_URL"))
+    c = await asyncpg.connect(**connection_options())
     try:
         async with c.transaction():
             await c.execute("select pg_advisory_xact_lock(102)")

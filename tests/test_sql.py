@@ -43,11 +43,13 @@ async def test_permissions(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_approval(monkeypatch):
+async def test_approval(monkeypatch, running_db):
     from uuid import UUID, uuid4
 
+    import litellm
+
     from morio.config import setting
-    from morio.tools import HTTPException, User, approve, litellm, propose
+    from morio.tools import HTTPException, User, approve, propose
 
     async def model(**kwargs):
         return Obj(choices=[Obj(message=Obj(content="apply_leave"))])
@@ -83,8 +85,7 @@ async def test_chat_isolation(monkeypatch):
 
     from morio import retrieval
     from morio.config import setting
-    from morio.main import app, litellm
-    from morio.observe import cache
+    from morio.main import app, cache, litellm
 
     key = secrets.token_hex(32)
     monkeypatch.setenv("MORIO_JWT_SECRET", key)
@@ -112,9 +113,14 @@ async def test_chat_isolation(monkeypatch):
                 level,
                 vector,
             )
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        from morio.db import database
+
+        async with (
+            database(),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+        ):
             for role in ["exec", "employee"]:
                 token = jwt.encode(
                     {
@@ -155,8 +161,7 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
 
     from morio.config import setting
     from morio.ingestion import ingest
-    from morio.main import SYSTEM, app, litellm
-    from morio.observe import cache
+    from morio.main import SYSTEM, app, cache, litellm
 
     secret = secrets.token_hex(32)
     monkeypatch.setenv("MORIO_JWT_SECRET", secret)
@@ -192,9 +197,14 @@ async def test_ingested_injection_cache_and_sessions(monkeypatch, tmp_path):
 
         monkeypatch.setattr(litellm, "acompletion", model)
         owner, other, session = (str(uuid4()) for _ in range(3))
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        from morio.db import database
+
+        async with (
+            database(),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+        ):
 
             async def request(
                 sub, role, sid, key=secret, expiry=None, question="Leave?"
@@ -265,14 +275,13 @@ async def deltas(*texts):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("citation", ["[1]", "[99]", "【1】"])
-async def test_stream_before_completion(monkeypatch, citation):
+async def test_stream_after_validation(monkeypatch, citation, running_db):
     import asyncio
     from uuid import uuid4
 
     from morio.auth import User
     from morio.config import setting
-    from morio.main import Chat, chat, litellm
-    from morio.observe import cache
+    from morio.main import Chat, cache, chat, litellm
 
     gate = asyncio.Event()
     finished = False
@@ -304,16 +313,26 @@ async def test_stream_before_completion(monkeypatch, citation):
         response = await chat(Chat(question="Streaming works"), User(owner, 1))
         stream = response.body_iterator
         assert "event: sources" in await anext(stream)
-        first = await asyncio.wait_for(anext(stream), 3)
-        assert "event: token" in first and "Streaming" in first and not finished
+        pending = asyncio.create_task(anext(stream))
+        await asyncio.sleep(0)
+        assert not pending.done()
         gate.set()
-        tail = "".join([part async for part in stream])
+        tail = await asyncio.wait_for(pending, 3)
+        tail += "".join([part async for part in stream])
         assert finished
         history = await c.fetchval("select history from sessions where owner=$1", owner)
         if citation == "[99]":
-            assert "invalid_citation" in tail and history == "[]"
+            assert (
+                "event: token" not in tail
+                and "invalid_citation" in tail
+                and history == "[]"
+            )
         else:
-            assert "event: done" in tail and "Streaming works. [1]" in history
+            assert (
+                "Streaming works. [1]" in tail
+                and "event: done" in tail
+                and "Streaming works. [1]" in history
+            )
     finally:
         await c.execute("delete from documents where path=$1", owner)
         await c.close()

@@ -1,0 +1,264 @@
+:root {
+  --paper: #f9faf6;
+  --ink: #183631;
+  --muted: #586862;
+  --green: #125343;
+  --line: #dce3da;
+  --wash: #e9efe8;
+  --red: #99372a;
+  --content: 856px;
+  --gutter: clamp(18px, 5vw, 64px);
+  --header: 74px;
+  --serif: Georgia, "Times New Roman", serif;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.55 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+[hidden], .symbols { display: none !important }
+body, h1, h2, h3, p { margin: 0 }
+body { min-height: 100vh }
+body:not(.chatting)::before {
+  content: "";
+  position: absolute;
+  inset: var(--header) 0 auto;
+  height: clamp(312px, 24vw, 450px);
+  background: url("landscape.svg") center top / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: -1;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+svg.small { width: 15px; height: 15px }
+button, textarea, input { color: inherit; font: inherit }
+button, summary { cursor: pointer; touch-action: manipulation }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  min-height: 40px;
+  padding: 8px 15px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 550;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 3px solid #458976; outline-offset: 3px }
+.solid { color: white; background: var(--green) }
+.solid:hover:enabled { background: #083f31 }
+.danger { background: var(--red) }
+.danger:hover:enabled { background: #772719 }
+.outline { background: white; border-color: #ccd7ce }
+.plain { padding-inline: 10px; color: #40584f }
+:is(.plain, .outline):enabled:hover, .plain[aria-expanded=true] { color: var(--green); background: var(--wash) }
+.topbar { background: #fff; border-bottom: 1px solid #dee5df }
+.bar-inner, .brand, .nav, .toolbar, .example-header, .chat-tools, .dialog-actions, .byline, .privacy { display: flex; align-items: center }
+.bar-inner { height: calc(var(--header) - 1px); padding: 0 var(--gutter); max-width: 1550px; margin: auto }
+.brand { gap: 9px; font-size: 25px; letter-spacing: -1px; font-weight: 710; color: #113f33 }
+.product { margin-left: 18px; padding-left: 18px; border-left: 1px solid var(--line); font-size: 14px; color: var(--muted) }
+.nav { margin-left: auto; gap: 16px }
+#login { padding-inline: 17px; gap: 12px }
+#login svg { width: 17px }
+#account { padding: 4px 10px 4px 6px; border-radius: 25px }
+.role { text-transform: capitalize }
+.initial { width: 28px; line-height: 28px; color: var(--green); background: #ddece3; border-radius: 50% }
+.workspace { margin-inline: auto; width: min(var(--content), 100% - 2 * var(--gutter)) }
+.welcome { padding: clamp(64px, 9vh, 110px) 0 30px }
+h1, dialog h2 { font: 500 clamp(38px, 3.65vw, 54px)/1.12 var(--serif); letter-spacing: -.04em; color: #113d32 }
+.welcome p { margin-top: 12px; font-size: 17px; color: #4b6158 }
+.compose-area { position: relative; z-index: 2 }
+#composer {
+  padding: 19px 17px 15px;
+  background: white;
+  border-radius: 18px;
+  border: 1px solid #cad6cd;
+  box-shadow: 0 9px 30px #233c2e0b, 0 2px 5px #233c2e09;
+  transition: border-color .15s, box-shadow .15s;
+}
+#composer:focus-within { border-color: #508573; box-shadow: 0 0 0 3px #267b5715, 0 6px 24px #233c2e0b }
+textarea {
+  display: block;
+  background: transparent;
+  padding: 0 6px;
+  resize: none;
+  width: 100%;
+  min-height: 60px;
+  max-height: min(210px, 28vh);
+  font-size: 18px;
+  line-height: 1.5;
+  border: 0;
+  outline: 0;
+}
+textarea:focus-visible { outline: none }
+textarea::placeholder, input::placeholder { color: #687871; opacity: 1 }
+.toolbar, .example-header, .chat-tools { justify-content: space-between }
+.toolbar { margin-top: 12px; gap: 6px }
+.chooser { position: relative; margin-left: -4px }
+#actions { color: var(--green) }
+#choices {
+  position: absolute;
+  top: calc(100% + 6px);
+  background: white;
+  padding: 6px;
+  width: min(278px, 100vw - 64px);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 36px #0b3e2f20;
+  max-height: min(44dvh, 250px);
+  overflow: auto;
+}
+#choices button { width: 100%; justify-content: flex-start; gap: 12px; text-align: left; padding-inline: 12px }
+#choices button:hover { background: var(--wash) }
+#counter { color: var(--muted); font-size: 12px; margin-left: auto; margin-right: 8px }
+#send { min-height: 42px; padding-inline: 17px 13px; gap: 14px; font-size: 15px; border-radius: 11px; white-space: nowrap }
+#send svg { stroke-width: 2 }
+#hint, #notice:not(:empty), .message:not(:empty) { color: var(--muted); font-size: 14px; margin: 12px 4px 0; overflow-wrap: anywhere }
+#notice:not(:empty), .message:not(:empty) { color: var(--red) }
+#notice.success { color: var(--green) }
+#notice button { min-height: 32px; padding: 0 5px; text-decoration: underline }
+.examples { margin-top: clamp(30px, 5vh, 58px) }
+.example-header { margin-bottom: 7px }
+h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em }
+#shuffle { margin-right: -9px; color: var(--green); font-size: 14px }
+#shuffle svg { width: 17px }
+.suggestion {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 16px;
+  font-size: 16px;
+  font-weight: 450;
+  color: #213932;
+  padding: 14px 5px 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+}
+.suggestion:last-child { border-bottom: 1px solid var(--line) }
+.suggestion:hover { background: #eef2ec }
+.suggestion > svg { width: 17px; color: #61746b; transition: transform .15s }
+.suggestion:hover > svg { color: var(--green); transform: translate(2px, -2px) }
+.topic-icon { display: grid; place-items: center; width: 36px; height: 36px; background: #e1eee3; color: #276754; border-radius: 10px }
+.home { background: #e5edf5; color: #426782 }
+.travel { background: #f6ecd9; color: #8a5d21 }
+.it { background: #ede9f4; color: #66558c }
+.topic { font-size: 13px; color: var(--muted); margin-right: 10px }
+.privacy { color: #617069; font-size: 13px; justify-content: center; gap: 7px; margin: 34px 0 25px }
+.privacy svg { width: 15px; height: 15px }
+
+.chatting .welcome, .chatting .examples, .chatting .privacy { display: none }
+.chatting .topbar { position: sticky; top: 0; z-index: 5 }
+.chatting .workspace { display: flex; flex-direction: column; min-height: calc(100dvh - var(--header)); max-width: 800px }
+.chatting .compose-area { margin-top: auto; position: sticky; bottom: 0; padding: 14px 0 max(20px, env(safe-area-inset-bottom)); background: var(--paper) }
+.chatting #composer { padding-top: 14px; padding-bottom: 10px }
+.chatting textarea { min-height: 32px; font-size: 16px }
+.chatting #choices { top: auto; bottom: calc(100% + 6px) }
+.chat-tools { padding: 20px 0 15px; border-bottom: 1px solid var(--line) }
+.chat-tools h1 { font-size: 27px; letter-spacing: -.025em }
+#remove { font-size: 13px; gap: 6px; margin-right: -10px }
+#remove:hover { background: #f8ede8; color: var(--red) }
+#remove svg { width: 16px }
+#thread { padding-bottom: 12px }
+article { margin-top: 24px; overflow-wrap: anywhere; scroll-margin-top: calc(var(--header) + 20px) }
+article p { white-space: pre-wrap; line-height: 1.7 }
+.mine { background: #e5eee5; border-radius: 15px 15px 3px 15px; padding: 12px 18px; margin-left: auto; width: fit-content; max-width: 85% }
+.byline { font-size: 15px; font-weight: 650; gap: 8px; margin-bottom: 6px }
+.byline img { width: 24px; height: 24px }
+.copy { margin-left: auto; padding: 6px; font-size: 12px; min-height: 34px }
+.copy svg { width: 16px }
+.response p { max-width: 72ch }
+.citation { padding: 0 5px; font-size: 12px; vertical-align: 2px; color: #0b604b; background: #e1eee7; min-height: 22px; margin-right: 3px; border-radius: 5px }
+.citation:hover { background: #cbdfd0 }
+.sources { margin-top: 10px; font-size: 14px; color: var(--muted) }
+.sources summary { width: fit-content; font-weight: 550; padding: 5px 0; color: var(--green) }
+.source { padding: 7px 10px; border-radius: 6px; scroll-margin-block: 25vh }
+.source:focus { background: #e1eee7; outline: 1px solid #97b3a4 }
+.proposal { border: 1px solid var(--line); border-radius: 14px; background: white; padding: 18px }
+.proposal p { margin-block: 6px }
+.proposal button { margin: 10px 8px 0 0 }
+.delivery { color: var(--muted); font-size: 14px }
+#pending { padding-block: 18px; font-size: 14px; color: var(--muted) }
+.spinner { vertical-align: middle; margin-right: 10px; display: inline-block; width: 16px; height: 16px; border: 2px solid #ccd7ce; border-top-color: var(--green); border-radius: 50%; animation: spin 1s linear infinite }
+@keyframes spin { to { transform: rotate(1turn) } }
+
+body:has(dialog[open]) { overflow: hidden }
+dialog { width: min(442px, 100% - 32px); border-radius: 18px; border: 1px solid var(--line); color: var(--ink); padding: 30px; box-shadow: 0 24px 88px #06251b22; max-height: 90dvh }
+dialog::backdrop { background: #0d261f55 }
+dialog h2 { font-size: 30px; padding-right: 26px }
+dialog p, dialog details { font-size: 15px; margin: 12px 0 20px; color: var(--muted) }
+dialog h3 { font-size: 16px; margin-top: 20px }
+dialog h3 + p { margin-top: 4px }
+.close { position: absolute; top: 14px; right: 14px }
+.close svg { width: 21px; height: 21px }
+dialog input { width: 100%; padding: 11px 12px; border: 1px solid #afc1b4; border-radius: 8px; margin-top: 6px }
+dialog label, dialog b, dialog summary { font-size: 14px; font-weight: 600; color: var(--green) }
+dialog details { border-top: 1px solid var(--line); padding-top: 16px; margin: 20px 0 0 }
+dialog code { display: block; font-size: 13px; padding: 9px; margin-top: 4px; background: var(--wash); overflow-wrap: anywhere; border-radius: 6px; user-select: all }
+#authenticate .solid, #guide .outline { width: 100%; margin-top: 16px }
+.dialog-actions { gap: 10px; justify-content: flex-end }
+@media (min-width: 1071px) and (max-height: 800px) {
+  .welcome { padding-block: 50px 24px }
+  .examples { margin-top: 28px }
+  .suggestion { padding-block: 12px }
+  .privacy { margin-block: 20px 16px }
+}
+@media (max-width: 1070px) {
+  body:not(.chatting)::before { background-size: 1210px 300px; background-position: 69% 0 }
+  .workspace { max-width: 78% }
+  .welcome h1 { max-width: 70%; font-size: 45px }
+  .welcome h1 span { display: inline-block }
+  .welcome p { max-width: 70%; font-size: 16px }
+}
+@media (max-width: 760px) {
+  :root { --header: 64px }
+  .workspace { max-width: none }
+  .product, .topic, #help span, #account .role, #account svg { display: none }
+  .brand { font-size: 22px; gap: 6px }
+  .brand img { width: 29px }
+  .nav { gap: 6px }
+  #account { padding: 5px; border: none }
+  .initial { width: 32px; line-height: 32px }
+  #reset, #login { padding-inline: 11px; gap: 7px }
+  #help svg { width: 21px; height: 21px }
+  .welcome { padding: 54px 0 24px }
+  .welcome h1 { font-size: clamp(34px, 6.9vw, 43px); max-width: 72% }
+  .welcome p { font-size: 15px; line-height: 1.45; max-width: 72% }
+  body:not(.chatting)::before { height: 298px; background-size: 1150px 258px; background-position: calc(100% + 114px) 0 }
+  body:not(.chatting)::after { content: ""; position: absolute; z-index: -1; inset: var(--header) 0 auto; height: 285px; background: linear-gradient(90deg,var(--paper) 2%,#f9faf6e8 45%,transparent 93%) }
+  .suggestion { grid-template-columns: auto 1fr auto; font-size: 15px; gap: 12px; padding-block: 13px }
+  .examples { margin-top: 24px }
+  .example-header h2 { font-size: 16px }
+  #composer { padding: 14px 11px 10px }
+  textarea { font-size: 16px; min-height: 53px }
+  #send { font-size: 14px; min-height: 40px; padding-inline: 12px; gap: 8px }
+  .privacy { align-items: flex-start; margin-top: 24px; font-size: 12px }
+  .privacy svg { margin-top: 2px }
+  dialog { padding: 24px }
+  #counter { font-size: 11px; margin-right: 0 }
+}
+@media (max-width: 520px) {
+  body:not(.chatting)::before { background-size: 932px 216px; background-position: calc(100% + 119px) top }
+  .welcome { padding-top: 38px }
+  .welcome h1 { max-width: 89%; font-size: clamp(30px, 8.5vw, 39px) }
+  .welcome p { max-width: 75%; font-size: 14px; text-wrap: balance }
+}
+@media (max-width: 389px) {
+  .brand { font-size: 20px }
+  #reset svg, #login svg { display: none }
+  #counter { display: none }
+  #help { padding-inline: 6px }
+  #actions { padding-inline: 5px; gap: 4px }
+  #send { padding-inline: 10px; gap: 4px }
+  .suggestion { gap: 9px }
+  .welcome h1 { max-width: 94% }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important }
+}

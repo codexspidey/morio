@@ -9,4 +9,4 @@ COPY docs/sample docs/sample
 COPY tests tests
 COPY evals evals
 USER 10001
-CMD ["sh","-c","python -m morio.db && exec uvicorn morio.main:app --host 0.0.0.0"]
+CMD ["uvicorn","morio.main:app","--host","0.0.0.0","--no-access-log"]

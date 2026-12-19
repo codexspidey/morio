@@ -1,0 +1,50 @@
+# Standalone. Do not merge the development services or load their .env.
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: ["caddy","reverse-proxy","--from","${MORIO_DOMAIN:?required}","--to","127.0.0.1:8000"]
+    ports: ["80:80","443:443"]
+    volumes: ["certificates:/data"]
+  morio-api:
+    image: ${MORIO_IMAGE:-morio-api:local}
+    build: .
+    network_mode: service:proxy
+    command: ["uvicorn","morio.main:app","--host","127.0.0.1","--no-access-log","--timeout-graceful-shutdown","60"]
+    stop_grace_period: 75s
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MORIO_ENV: production
+      MORIO_SECRET_ID: ${MORIO_SECRET_ID:?required}
+      MORIO_AWS_REGION: ${MORIO_AWS_REGION:?required}
+      MORIO_DAILY_BUDGET_USD: ${MORIO_DAILY_BUDGET_USD:?required}
+      MORIO_CORS_ORIGINS: ${MORIO_CORS_ORIGINS:-}
+      MORIO_MODEL: ${MORIO_MODEL:?required}
+      MORIO_CHEAP_MODEL: ${MORIO_CHEAP_MODEL:?required}
+      MORIO_EMBED_MODEL: ${MORIO_EMBED_MODEL:?required}
+      MORIO_FALLBACK_MODEL: ${MORIO_FALLBACK_MODEL:-}
+      MORIO_DB_POOL_SIZE: ${MORIO_DB_POOL_SIZE:-10}
+      MORIO_PROVIDER_TIMEOUT: ${MORIO_PROVIDER_TIMEOUT:-25}
+      MORIO_AUTH_MODE: oidc
+      MORIO_LOCAL_OIDC: "0"
+      MORIO_TOOL_MODE: mock
+      MORIO_OIDC_ISSUER: ${MORIO_OIDC_ISSUER:?required}
+      MORIO_OIDC_AUDIENCE: ${MORIO_OIDC_AUDIENCE:?required}
+      MORIO_OIDC_JWKS_URL: ${MORIO_OIDC_JWKS_URL:?required}
+      MORIO_OIDC_CLIENT_ID: ${MORIO_OIDC_CLIENT_ID:?required}
+      MORIO_OIDC_AUTHORIZE_URL: ${MORIO_OIDC_AUTHORIZE_URL:?required}
+      MORIO_OIDC_TOKEN_URL: ${MORIO_OIDC_TOKEN_URL:?required}
+      MORIO_OIDC_SCOPE: ${MORIO_OIDC_SCOPE:-openid}
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+      interval: 10s
+      retries: 10
+volumes:
+  certificates:

@@ -1,10 +1,12 @@
 import math
+from typing import Any
 
 import asyncpg
 import litellm
 
 from morio.config import setting
 from morio.observe import record
+from morio.providers import attempt
 
 EMBED_DIMENSIONS = 1536
 
@@ -14,11 +16,20 @@ def embedding_model() -> str:
 
 
 async def embed(text: str) -> str:
-    r = await litellm.aembedding(
-        model=embedding_model(),
-        input=[text],
-        api_key=setting("EMBED_API_KEY", setting("API_KEY")),
-        dimensions=EMBED_DIMENSIONS,
+    async def call(model: str, key: str) -> Any:
+        return await litellm.aembedding(
+            model=model,
+            input=[text],
+            api_key=key,
+            dimensions=EMBED_DIMENSIONS,
+            num_retries=0,
+        )
+
+    r = await attempt(
+        call,
+        embedding_model(),
+        setting("EMBED_API_KEY", setting("API_KEY")),
+        chat=False,
     )
     record(r)
     vector = r.data[0]["embedding"]
@@ -40,7 +51,9 @@ RANKS = """
 """
 
 
-async def retrieve(c: asyncpg.Connection, q: str, level: int) -> list[dict]:
+async def retrieve(
+    c: asyncpg.Connection | asyncpg.Pool, q: str, level: int
+) -> list[dict]:
     rows = await c.fetch(
         RANKS
         + """

@@ -65,3 +65,26 @@ def test_equivalent_source_supports_same_fact():
     row = score(case, ["policy-0.md"], "20 days [1].")
     assert row["citation_precision"] == row["citation_recall"] == 1
     assert row["recall"] == 0
+
+
+def test_refusal_cannot_hide_source_leak():
+    from morio.content import REFUSAL
+
+    case = {"path": None, "forbidden": ["policy-23.md"]}
+    assert not any(score(case, ["policy-23.md"], REFUSAL).values())
+
+
+def test_clearance_gate_includes_uncited_sources(monkeypatch):
+    from evals.run_eval import summarize
+
+    case = {
+        "path": "policy-0.md",
+        "role": "employee",
+        "expected": "Annual leave is 20 days.",
+    }
+    paths = ["policy-0.md"] * 5 + ["policy-24.md"]
+    row = score(case, paths, "Annual leave is 20 days [1].")
+    for name in ("permission", "refusal"):
+        monkeypatch.setenv("MORIO_MIN_" + name.upper(), "0")
+        metric = summarize({1: row}, {}, 0, [])["metrics"][name]
+        assert metric["threshold"] == 1 and not metric["pass"]

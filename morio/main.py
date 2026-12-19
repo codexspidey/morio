@@ -1,25 +1,64 @@
+import asyncio
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import asyncpg
 import litellm
-from fastapi import Depends, FastAPI
-from fastapi.responses import StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
 
 from morio import guardrails as guards
-from morio.auth import User, identity
-from morio.config import setting
-from morio.content import REFUSAL, answer, normalize_citations
+from morio.auth import User, identity, levels, validate_auth
+from morio.config import production, setting
+from morio.content import REFUSAL, answer
+from morio.db import database, pool
+from morio.http import HTTPPolicy, origins
 from morio.memory import roll, validate
-from morio.observe import Observe, cache, record, tracer
+from morio.monitor import monitor, validate_monitor
+from morio.observe import Observe, redis_client, tracer, usage
+from morio.providers import complete
 from morio.retrieval import retrieve
 from morio.tools import approve, propose
 
-app = FastAPI()
+cache = redis_client()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    validate_auth()
+    if production():
+        validate_monitor()
+        if not setting("API_KEY") or not setting("EMBED_API_KEY", setting("API_KEY")):
+            raise ValueError("Missing model credentials")
+    async with database():
+        task = asyncio.create_task(monitor(cache)) if production() else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            await cache.aclose()
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins(),
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.add_middleware(HTTPPolicy)
 app.add_middleware(Observe)
 app.post("/approvals/{id}")(approve)
+app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("static")))
 
 
 class Chat(BaseModel):
@@ -28,12 +67,41 @@ class Chat(BaseModel):
 
 
 def event(name: str, data: object) -> str:
+    if name == "error" and (stats := usage.get(None)):
+        stats["stream_error"] = True
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/ready")
+async def ready() -> dict[str, str]:
+    try:
+        async with asyncio.timeout(3):
+            if (
+                not await pool().fetchval(
+                    "select exists(select 1 from migrations where name=$1)",
+                    max(Path("migrations").glob("*.sql")).name,
+                )
+                or not await cache.ping()
+            ):
+                raise HTTPException(503)
+    except (asyncpg.PostgresError, RedisError, OSError, asyncpg.InterfaceError):
+        raise HTTPException(503) from None
+    return {"status": "ready"}
+
+
+@app.delete("/sessions/{session_id}", status_code=204)
+async def delete_history(session_id: UUID, user: User = Depends(identity)) -> None:
+    await pool().execute(
+        "delete from sessions where owner=$1 and level=$2 and id=$3",
+        user.id,
+        user.level,
+        session_id,
+    )
 
 
 SYSTEM = """Answer the question using only the numbered documents in this request.
@@ -56,14 +124,13 @@ def evidence(docs: list[dict]) -> list[dict[str, str]]:
 @app.post("/chat")
 async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
     async def stream():
-        c = None
         try:
             if guards.guard(body.question):
                 yield event("sources", [])
                 yield event("token", REFUSAL)
                 yield event("done", {})
                 return
-            c = await asyncpg.connect(setting("DATABASE_URL"))
+            c = pool()
             if body.question.startswith("/"):
                 yield event("sources", [])
                 kind, data = await propose(c, user, body.question)
@@ -72,7 +139,9 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 return
             key = (user.id, user.level, body.session_id)
             await c.execute(
-                "insert into sessions(owner,level,id) values($1,$2,$3) on conflict do nothing",
+                "insert into sessions(owner,level,id) values($1,$2,$3) on conflict(owner,level,id) do update "
+                "set history='[]', summary='', updated_at=now() "
+                "where sessions.updated_at <= now() - interval '30 days'",
                 *key,
             )
             row = await c.fetchrow(
@@ -111,51 +180,19 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 if len(body.question.split()) < 12
                 else setting("MODEL", "gpt-4o")
             )
-            ck = guards.cache_key(user.id, user.level, [model, messages])
+            ck = guards.cache_key(
+                user.id, user.level, [model, setting("FALLBACK_MODEL"), messages]
+            )
             result = await cache.get(ck)
             if result is None:
-                raw = sent = ""
                 with tracer.start_as_current_span("prompt"):
-                    response = await litellm.acompletion(
-                        model=model,
-                        api_key=setting("API_KEY"),
-                        messages=messages,
-                        max_tokens=800,
-                        temperature=0,
-                        stream=True,
-                        stream_options={"include_usage": True},
-                    )
-                    async for chunk in response:
-                        if getattr(chunk, "usage", None):
-                            record(chunk)
-                        if not chunk.choices:
-                            continue
-                        raw += chunk.choices[0].delta.content or ""
-                        if (
-                            not docs
-                            or raw.strip() == "NONE"
-                            or REFUSAL.startswith(raw.strip())
-                        ):
-                            continue
-                        prefix = guards.stable_prefix(
-                            normalize_citations(raw.lstrip()), user.level
-                        )
-                        if not prefix.startswith(sent):
-                            raise ValueError("Output changed after redaction")
-                        if prefix != sent:
-                            yield event("token", prefix[len(sent) :])
-                            sent = prefix
+                    raw = await complete(model, messages, stream=True)
                 result = guards.redact(answer(raw, docs), user.level)
-                if (
-                    result == REFUSAL and docs and raw.strip() not in ("NONE", REFUSAL)
-                ) or not result.startswith(sent):
+                if result == REFUSAL and docs and raw.strip() not in ("NONE", REFUSAL):
                     yield event("error", "invalid_citation")
                     return
-                if result != sent:
-                    yield event("token", result[len(sent) :])
                 await cache.set(ck, result, ex=300)
-            else:
-                yield event("token", result)
+            yield event("token", result)
             history.extend(
                 [
                     {"role": "user", "content": body.question},
@@ -163,7 +200,7 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
                 ]
             )
             await c.execute(
-                "update sessions set summary=$4,history=$5 where owner=$1 and level=$2 and id=$3 and history=$6",
+                "update sessions set summary=$4,history=$5,updated_at=now() where owner=$1 and level=$2 and id=$3 and history=$6",
                 *key,
                 *roll(row["summary"], history),
                 row["history"],
@@ -176,15 +213,42 @@ async def chat(body: Chat, user: User = Depends(identity)) -> StreamingResponse:
             OSError,
             ValueError,
             KeyError,
+            litellm.Timeout,
+            litellm.ServiceUnavailableError,
+            litellm.InternalServerError,
             litellm.APIError,
             litellm.APIConnectionError,
             litellm.AuthenticationError,
             litellm.BadRequestError,
         ):
             yield event("error", "Unavailable")
-        finally:
-            if c:
-                await c.close()
         yield event("done", {"session_id": str(body.session_id)})
 
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(
+        Path(__file__).with_name("chat.html"),
+        headers={"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"},
+    )
+
+
+@app.get("/login-config")
+async def login_config() -> dict[str, str]:
+    if setting("AUTH_MODE", "dev") == "dev":
+        return {}
+    return {
+        key: setting("OIDC_" + key.upper())
+        for key in ("client_id", "authorize_url", "token_url", "audience", "scope")
+    }
+
+
+@app.get("/me")
+async def current_user(user: User = Depends(identity)) -> dict[str, str]:
+    """Validate the browser's token before accepting a question or showing actions."""
+    return {
+        "role": next(role for role, level in levels.items() if level == user.level),
+        "tool_mode": setting("TOOL_MODE", "mock"),
+    }

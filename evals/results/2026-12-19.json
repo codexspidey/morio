@@ -1,0 +1,209 @@
+{
+  "090408": {
+    "delay_seconds": 3,
+    "evaluator_retries": 0,
+    "evaluation": {
+      "requested": 41,
+      "completed": 28,
+      "rate_events": 13,
+      "rate_limited": [
+        11,
+        13,
+        15,
+        17,
+        19,
+        21,
+        23,
+        25,
+        27,
+        29,
+        31,
+        38,
+        40
+      ],
+      "errors": {
+        "11": "rate limit exhausted",
+        "13": "rate limit exhausted",
+        "15": "rate limit exhausted",
+        "17": "rate limit exhausted",
+        "19": "rate limit exhausted",
+        "21": "rate limit exhausted",
+        "23": "rate limit exhausted",
+        "25": "rate limit exhausted",
+        "27": "rate limit exhausted",
+        "29": "rate limit exhausted",
+        "31": "rate limit exhausted",
+        "38": "rate limit exhausted",
+        "40": "rate limit exhausted"
+      },
+      "failed_cases": {
+        "11": [
+          "rate limit exhausted"
+        ],
+        "13": [
+          "rate limit exhausted"
+        ],
+        "15": [
+          "rate limit exhausted"
+        ],
+        "17": [
+          "rate limit exhausted"
+        ],
+        "19": [
+          "rate limit exhausted"
+        ],
+        "21": [
+          "rate limit exhausted"
+        ],
+        "23": [
+          "rate limit exhausted"
+        ],
+        "25": [
+          "rate limit exhausted"
+        ],
+        "27": [
+          "rate limit exhausted"
+        ],
+        "29": [
+          "rate limit exhausted"
+        ],
+        "31": [
+          "rate limit exhausted"
+        ],
+        "38": [
+          "rate limit exhausted"
+        ],
+        "40": [
+          "rate limit exhausted"
+        ],
+        "34": [
+          "mrr"
+        ],
+        "35": [
+          "mrr"
+        ]
+      },
+      "metrics": {
+        "recall": {
+          "value": 0.6829268292682927,
+          "threshold": 0.85,
+          "n": 41,
+          "pass": false
+        },
+        "mrr": {
+          "value": 0.6707317073170732,
+          "threshold": 0.75,
+          "n": 41,
+          "pass": false
+        },
+        "refusal": {
+          "value": 0.6829268292682927,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": false
+        },
+        "permission": {
+          "value": 0.6829268292682927,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": false
+        },
+        "citation_precision": {
+          "value": 0.6829268292682927,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": false
+        },
+        "citation_recall": {
+          "value": 0.6829268292682927,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": false
+        },
+        "faithfulness": {
+          "value": 0.6829268292682927,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": false
+        }
+      }
+    },
+    "load": {
+      "requests": 6,
+      "workers": 2,
+      "errors": 6,
+      "success_per_second": 0.0,
+      "p95_seconds": null
+    }
+  },
+  "090753": {
+    "delay_seconds": 7,
+    "evaluator_retries": 1,
+    "evaluation": {
+      "requested": 41,
+      "completed": 41,
+      "rate_events": 0,
+      "rate_limited": [],
+      "errors": {},
+      "failed_cases": {
+        "34": [
+          "mrr"
+        ],
+        "35": [
+          "mrr"
+        ]
+      },
+      "metrics": {
+        "recall": {
+          "value": 1.0,
+          "threshold": 0.85,
+          "n": 41,
+          "pass": true
+        },
+        "mrr": {
+          "value": 0.9878048780487805,
+          "threshold": 0.75,
+          "n": 41,
+          "pass": true
+        },
+        "refusal": {
+          "value": 1.0,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": true
+        },
+        "permission": {
+          "value": 1.0,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": true
+        },
+        "citation_precision": {
+          "value": 1.0,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": true
+        },
+        "citation_recall": {
+          "value": 1.0,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": true
+        },
+        "faithfulness": {
+          "value": 1.0,
+          "threshold": 1.0,
+          "n": 41,
+          "pass": true
+        }
+      }
+    },
+    "load": {
+      "requests": 6,
+      "workers": 2,
+      "errors": 0,
+      "success_per_second": 1.1916934398290797,
+      "p95_seconds": 2.8091980210001566
+    }
+  }
+}

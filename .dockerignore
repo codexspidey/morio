@@ -1,2 +1,13 @@
-.*
-**/__pycache__
+**
+!requirements.txt
+!ruff.toml
+!morio/*.py
+!morio/chat.html
+!morio/static/*.css
+!morio/static/*.js
+!morio/static/*.svg
+!migrations/*.sql
+!docs/sample/*.md
+!tests/*.py
+!evals/*.py
+!evals/golden.jsonl

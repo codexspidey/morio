@@ -27,6 +27,7 @@ async def test_embedding(monkeypatch, key):
         input=["query"],
         api_key="chat-key" if key is None else key,
         dimensions=1536,
+        num_retries=0,
     )
     assert len(vector) == 1536
     assert math.hypot(*vector) == pytest.approx(1)
